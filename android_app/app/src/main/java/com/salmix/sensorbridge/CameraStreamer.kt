@@ -141,6 +141,7 @@ class CameraStreamer(
             val pixelStride = plane.pixelStride
             val srcW = image.width
             val srcH = image.height
+            val rot = image.imageInfo.rotationDegrees
 
             val frameOut = ByteArray(4 + CAM_W * CAM_H * 2)
             frameOut[0] = 'S'.code.toByte()
@@ -158,11 +159,28 @@ class CameraStreamer(
             val prev = prevLuma
             var outIdx = 4
             for (y in 0 until CAM_H) {
-                val sy = (y * srcH) / CAM_H
-                val rowBase = sy * rowStride
                 for (x in 0 until CAM_W) {
-                    val sx = (x * srcW) / CAM_W
-                    val p = rowBase + sx * pixelStride
+                    val sx: Int
+                    val sy: Int
+                    when (rot) {
+                        90 -> {
+                            sx = (y * srcW) / CAM_H
+                            sy = ((CAM_W - 1 - x) * srcH) / CAM_W
+                        }
+                        180 -> {
+                            sx = ((CAM_W - 1 - x) * srcW) / CAM_W
+                            sy = ((CAM_H - 1 - y) * srcH) / CAM_H
+                        }
+                        270 -> {
+                            sx = ((CAM_H - 1 - y) * srcW) / CAM_H
+                            sy = (x * srcH) / CAM_W
+                        }
+                        else -> {
+                            sx = (x * srcW) / CAM_W
+                            sy = (y * srcH) / CAM_H
+                        }
+                    }
+                    val p = sy * rowStride + sx * pixelStride
                     val r = buf.get(p).toInt() and 0xFF
                     val g = buf.get(p + 1).toInt() and 0xFF
                     val b = buf.get(p + 2).toInt() and 0xFF
