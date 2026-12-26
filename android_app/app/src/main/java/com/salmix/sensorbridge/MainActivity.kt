@@ -12,6 +12,7 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
@@ -57,6 +58,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener, LocationListener 
     @Volatile
     private var targetIp = ""
     private var udpSock: DatagramSocket? = null
+    private var mcastLock: WifiManager.MulticastLock? = null
     @Volatile
     private var running = true
 
@@ -144,6 +146,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener, LocationListener 
                 cameraStreamer.targetIp = targetIp
                 getSharedPreferences("sensor_bridge", Context.MODE_PRIVATE)
                     .edit().putString("coderun_ip", targetIp).apply()
+                if (targetIp.isNotEmpty()) {
+                    statusTv.text = "در حال ارسال به $targetIp"
+                    statusTv.setTextColor(Color.parseColor("#38BDF8"))
+                }
             }
         }
         ipRow.addView(ipInput, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.5f).apply { marginEnd = 8 })
@@ -265,6 +271,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener, LocationListener 
     }
 
     private fun startUdpLoop() {
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            mcastLock = wm.createMulticastLock("sensorbridge").apply {
+                setReferenceCounted(true)
+                acquire()
+            }
+        } catch (_: Exception) {
+        }
         thread(start = true) {
             try {
                 val sock = DatagramSocket(UDP_PORT).apply {
@@ -370,6 +384,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener, LocationListener 
         speakerModule.release()
         try {
             udpSock?.close()
+        } catch (_: Exception) {
+        }
+        try {
+            if (mcastLock?.isHeld == true) mcastLock?.release()
         } catch (_: Exception) {
         }
     }
